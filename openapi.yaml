@@ -1847,5 +1847,5 @@ components:
       description: 'Token criado no painel em Configurações. Envie no cabeçalho `Authorization:
         Bearer kbz_...`.'
 servers:
-- url: https://extreme-api-production-b938.up.railway.app
+- url: https://kaibez.srv7117599.stayx.cloud
   description: Produção

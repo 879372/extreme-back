@@ -17,14 +17,16 @@ Use no site as mesmas credenciais criadas com `createsuperuser`.
 
 ## Produção
 
-- API: `https://extreme-api-production-b938.up.railway.app`
-- Health check: `https://extreme-api-production-b938.up.railway.app/health/`
-- Banco: PostgreSQL privado no Railway
+- API: `https://kaibez.srv7117599.stayx.cloud`
+- Health check: `https://kaibez.srv7117599.stayx.cloud/health/`
+- Servidor: StayCloud, em `/opt/apps/kaibez` (Docker Compose, Traefik)
+- Banco: PostgreSQL privado `apps-postgres`, banco `kaibez`
+- Backup: `/opt/apps/kaibez/backup.sh`, todo dia, para o Cloudflare R2 em `kaibez/`
 
 O deploy executa automaticamente as migrações e a coleta de arquivos estáticos antes de iniciar o Gunicorn. No frontend da Vercel, configure:
 
 ```env
-NEXT_PUBLIC_API_URL=https://extreme-api-production-b938.up.railway.app
+VITE_API_URL=https://kaibez.srv7117599.stayx.cloud
 ```
 
 ## Integração com o Muse

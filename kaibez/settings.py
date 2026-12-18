@@ -19,7 +19,8 @@ DATABASES = {
         default=f"sqlite:///{BASE_DIR / 'db.sqlite3'}",
         conn_max_age=600,
         conn_health_checks=True,
-        ssl_require=not DEBUG and bool(os.environ.get("DATABASE_URL")),
+        # Desligue só quando o banco estiver na mesma rede privada da API.
+        ssl_require=not DEBUG and bool(os.environ.get("DATABASE_URL")) and os.environ.get("DATABASE_SSL", "True").lower() == "true",
     )
 }
 
@@ -48,7 +49,7 @@ REST_FRAMEWORK = {
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
 }
 
-API_URL = os.environ.get("API_URL", "https://extreme-api-production-b938.up.railway.app")
+API_URL = os.environ.get("API_URL", "https://kaibez.srv7117599.stayx.cloud")
 SPECTACULAR_SETTINGS = {
     "TITLE": "API da Kaibez",
     "VERSION": "1.0.0",
