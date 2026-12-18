@@ -1,0 +1,1851 @@
+openapi: 3.0.3
+info:
+  title: API da Kaibez
+  version: 1.0.0
+  description: |-
+    Financeiro, agenda, clientes, cobranças e WhatsApp do José Kaio.
+
+    **Como usar**
+    - Envie o token em todas as chamadas: `Authorization: Bearer kbz_...`.
+    - Datas em AAAA-MM-DD, valores em reais com ponto decimal (`149.90`), fuso de Fortaleza (UTC-3).
+    - Ao cadastrar lançamentos e compromissos, envie um `external_id` único. Se a chamada for repetida, nada é duplicado.
+    - O token consulta, cadastra e edita. Exclusões são feitas só no painel.
+
+    **Onde cadastrar cada coisa**
+    - Gasto já feito: `POST /api/entries/` com `kind=despesa` e `status=pago`.
+    - Conta a pagar: `POST /api/entries/` com `kind=despesa` e `status=pendente`.
+    - Dinheiro que entrou: `POST /api/entries/` com `kind=receita` e `status=pago`.
+    - Mensalidade de cliente: `/api/charges/`. Ela já conta como receita, não repita em `/api/entries/`.
+    - Reunião ou compromisso: `POST /api/appointments/`.
+    - Mensagem de WhatsApp: `POST /api/messages/`. Para saber o que lembrar, consulte `GET /api/reminders/`.
+paths:
+  /api/appointments/:
+    get:
+      operationId: appointments_list
+      description: Mesmo external_id devolve o registro existente (200) em vez de
+        duplicar.
+      summary: Listar compromissos
+      parameters:
+      - in: query
+        name: done
+        schema:
+          type: boolean
+      - in: query
+        name: from
+        schema:
+          type: string
+          format: date
+        description: A partir desta data (AAAA-MM-DD).
+      - in: query
+        name: to
+        schema:
+          type: string
+          format: date
+        description: Até esta data, inclusive.
+      tags:
+      - Agenda
+      security:
+      - TokenDeAPI: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Appointment'
+          description: ''
+    post:
+      operationId: appointments_create
+      description: Mesmo external_id devolve o registro existente (200) em vez de
+        duplicar.
+      summary: Cadastrar compromisso
+      tags:
+      - Agenda
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AppointmentRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/AppointmentRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/AppointmentRequest'
+        required: true
+      security:
+      - TokenDeAPI: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Appointment'
+          description: ''
+  /api/appointments/{id}/:
+    get:
+      operationId: appointments_retrieve
+      description: Mesmo external_id devolve o registro existente (200) em vez de
+        duplicar.
+      summary: Ver um compromisso
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: Um valor inteiro único que identifica este compromisso.
+        required: true
+      tags:
+      - Agenda
+      security:
+      - TokenDeAPI: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Appointment'
+          description: ''
+    put:
+      operationId: appointments_update
+      description: Mesmo external_id devolve o registro existente (200) em vez de
+        duplicar.
+      summary: Substituir um compromisso
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: Um valor inteiro único que identifica este compromisso.
+        required: true
+      tags:
+      - Agenda
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AppointmentRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/AppointmentRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/AppointmentRequest'
+        required: true
+      security:
+      - TokenDeAPI: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Appointment'
+          description: ''
+    patch:
+      operationId: appointments_partial_update
+      description: 'Para concluir, envie `{"done": true}`.'
+      summary: Editar ou concluir um compromisso
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: Um valor inteiro único que identifica este compromisso.
+        required: true
+      tags:
+      - Agenda
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedAppointmentRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedAppointmentRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedAppointmentRequest'
+      security:
+      - TokenDeAPI: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Appointment'
+          description: ''
+  /api/categories/:
+    get:
+      operationId: categories_retrieve
+      summary: Listar categorias
+      tags:
+      - Financeiro
+      security:
+      - TokenDeAPI: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Categories'
+          description: ''
+  /api/charges/:
+    get:
+      operationId: charges_list
+      summary: Listar cobranças de clientes
+      parameters:
+      - in: query
+        name: client
+        schema:
+          type: integer
+        description: Id do cliente.
+      - in: query
+        name: month
+        schema:
+          type: string
+        description: AAAA-MM. Pagas no mês ou que vencem nele.
+      - in: query
+        name: status
+        schema:
+          type: string
+          enum:
+          - Pago
+          - Pendente
+      tags:
+      - Cobranças
+      security:
+      - TokenDeAPI: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Charge'
+          description: ''
+    post:
+      operationId: charges_create
+      description: Só pode haver uma cobrança por cliente em cada data de vencimento.
+      summary: Cadastrar cobrança
+      tags:
+      - Cobranças
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChargeRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ChargeRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ChargeRequest'
+        required: true
+      security:
+      - TokenDeAPI: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Charge'
+          description: ''
+  /api/charges/{id}/:
+    get:
+      operationId: charges_retrieve
+      summary: Ver uma cobrança
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: Um valor inteiro único que identifica este charge.
+        required: true
+      tags:
+      - Cobranças
+      security:
+      - TokenDeAPI: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Charge'
+          description: ''
+    put:
+      operationId: charges_update
+      summary: Substituir uma cobrança
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: Um valor inteiro único que identifica este charge.
+        required: true
+      tags:
+      - Cobranças
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChargeRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ChargeRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ChargeRequest'
+        required: true
+      security:
+      - TokenDeAPI: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Charge'
+          description: ''
+    patch:
+      operationId: charges_partial_update
+      description: 'Para dar baixa, envie `{"status": "Pago"}`.'
+      summary: Editar ou dar baixa
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: Um valor inteiro único que identifica este charge.
+        required: true
+      tags:
+      - Cobranças
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedChargeRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedChargeRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedChargeRequest'
+      security:
+      - TokenDeAPI: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Charge'
+          description: ''
+  /api/charges/generate/:
+    post:
+      operationId: charges_generate_create
+      description: Cria uma cobrança para cada cliente ativo com dia de cobrança.
+        Pode repetir sem duplicar.
+      summary: Gerar as mensalidades do mês
+      tags:
+      - Cobranças
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MonthRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/MonthRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/MonthRequest'
+      security:
+      - TokenDeAPI: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Charge'
+          description: ''
+  /api/clients/:
+    get:
+      operationId: clients_list
+      summary: Listar clientes
+      tags:
+      - Clientes
+      security:
+      - TokenDeAPI: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Client'
+          description: ''
+    post:
+      operationId: clients_create
+      summary: Cadastrar cliente
+      tags:
+      - Clientes
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClientRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ClientRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ClientRequest'
+        required: true
+      security:
+      - TokenDeAPI: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Client'
+          description: ''
+  /api/clients/{id}/:
+    get:
+      operationId: clients_retrieve
+      summary: Ver um cliente
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: Um valor inteiro único que identifica este client.
+        required: true
+      tags:
+      - Clientes
+      security:
+      - TokenDeAPI: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Client'
+          description: ''
+    put:
+      operationId: clients_update
+      summary: Substituir um cliente
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: Um valor inteiro único que identifica este client.
+        required: true
+      tags:
+      - Clientes
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClientRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ClientRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ClientRequest'
+        required: true
+      security:
+      - TokenDeAPI: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Client'
+          description: ''
+    patch:
+      operationId: clients_partial_update
+      summary: Editar campos de um cliente
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: Um valor inteiro único que identifica este client.
+        required: true
+      tags:
+      - Clientes
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedClientRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedClientRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedClientRequest'
+      security:
+      - TokenDeAPI: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Client'
+          description: ''
+  /api/entries/:
+    get:
+      operationId: entries_list
+      description: Sem filtros, devolve tudo. Com `month`, traz o que foi pago no
+        mês e o que vence nele.
+      summary: Listar receitas, despesas e contas
+      parameters:
+      - in: query
+        name: kind
+        schema:
+          type: string
+          enum:
+          - despesa
+          - receita
+      - in: query
+        name: month
+        schema:
+          type: string
+        description: Mês no formato AAAA-MM.
+      - in: query
+        name: overdue
+        schema:
+          type: boolean
+        description: '`true` traz só as contas vencidas.'
+      - in: query
+        name: search
+        schema:
+          type: string
+        description: Busca na descrição e na categoria.
+      - in: query
+        name: status
+        schema:
+          type: string
+          enum:
+          - pago
+          - pendente
+      tags:
+      - Financeiro
+      security:
+      - TokenDeAPI: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Entry'
+          description: ''
+    post:
+      operationId: entries_create
+      description: |-
+        Gasto já feito: `kind=despesa`, `status=pago`. Conta a pagar: `kind=despesa`, `status=pendente`.
+
+        Não cadastre aqui a mensalidade de um cliente: use as cobranças (`/api/charges/`), que já entram como receita.
+      summary: Cadastrar receita, despesa ou conta
+      tags:
+      - Financeiro
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EntryRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/EntryRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/EntryRequest'
+        required: true
+      security:
+      - TokenDeAPI: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Entry'
+          description: ''
+  /api/entries/{id}/:
+    get:
+      operationId: entries_retrieve
+      description: Mesmo external_id devolve o registro existente (200) em vez de
+        duplicar.
+      summary: Ver um lançamento
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: Um valor inteiro único que identifica este lançamento.
+        required: true
+      tags:
+      - Financeiro
+      security:
+      - TokenDeAPI: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Entry'
+          description: ''
+    put:
+      operationId: entries_update
+      description: Mesmo external_id devolve o registro existente (200) em vez de
+        duplicar.
+      summary: Substituir um lançamento
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: Um valor inteiro único que identifica este lançamento.
+        required: true
+      tags:
+      - Financeiro
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EntryRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/EntryRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/EntryRequest'
+        required: true
+      security:
+      - TokenDeAPI: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Entry'
+          description: ''
+    patch:
+      operationId: entries_partial_update
+      description: Mesmo external_id devolve o registro existente (200) em vez de
+        duplicar.
+      summary: Editar campos de um lançamento
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: Um valor inteiro único que identifica este lançamento.
+        required: true
+      tags:
+      - Financeiro
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedEntryRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedEntryRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedEntryRequest'
+      security:
+      - TokenDeAPI: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Entry'
+          description: ''
+  /api/entries/{id}/pay/:
+    post:
+      operationId: entries_pay_create
+      description: Mesmo external_id devolve o registro existente (200) em vez de
+        duplicar.
+      summary: Marcar como pago ou recebido
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: Um valor inteiro único que identifica este lançamento.
+        required: true
+      tags:
+      - Financeiro
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PayRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PayRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PayRequest'
+      security:
+      - TokenDeAPI: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Entry'
+          description: ''
+  /api/messages/:
+    get:
+      operationId: messages_list
+      description: As 100 mais recentes.
+      summary: Listar mensagens enviadas
+      tags:
+      - WhatsApp
+      security:
+      - TokenDeAPI: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Message'
+          description: ''
+    post:
+      operationId: messages_create
+      description: |-
+        Envia na hora, pelo WhatsApp do Kaio. Informe `phone` ou `client`, e sempre um `external_id` único.
+
+        - **201**: enviada.
+        - **200**: esse `external_id` já foi usado; nada foi reenviado. Veja `status`.
+        - **502**: não saiu. Com `status=falhou`, repita a chamada com o mesmo `external_id`. Com `status=sem_confirmacao`, ela pode ter chegado: não reenvie sem confirmar com o Kaio.
+        - **429**: limite de 20 por minuto.
+      summary: Enviar mensagem de WhatsApp
+      tags:
+      - WhatsApp
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MessageRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/MessageRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/MessageRequest'
+        required: true
+      security:
+      - TokenDeAPI: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+          description: ''
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+          description: ''
+        '502':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+          description: ''
+  /api/messages/{id}/:
+    get:
+      operationId: messages_retrieve
+      summary: Ver uma mensagem
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: Um valor inteiro único que identifica este mensagem.
+        required: true
+      tags:
+      - WhatsApp
+      security:
+      - TokenDeAPI: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+          description: ''
+  /api/reminders/:
+    get:
+      operationId: reminders_list
+      description: Use para avisar o Kaio. Sem `days`, respeita a antecedência escolhida
+        em cada item e inclui contas atrasadas.
+      summary: 'Lembretes: contas, cobranças e compromissos'
+      parameters:
+      - in: query
+        name: days
+        schema:
+          type: integer
+        description: Traz tudo dos próximos N dias (0 a 60).
+      tags:
+      - Agenda
+      security:
+      - TokenDeAPI: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Reminder'
+          description: ''
+  /api/summary/:
+    get:
+      operationId: summary_retrieve
+      summary: Resumo do mês
+      parameters:
+      - in: query
+        name: month
+        schema:
+          type: string
+        description: Mês no formato AAAA-MM.
+      tags:
+      - Financeiro
+      security:
+      - TokenDeAPI: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Summary'
+          description: ''
+components:
+  schemas:
+    Appointment:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        title:
+          type: string
+          title: Título
+          maxLength: 200
+        starts_at:
+          type: string
+          format: date-time
+          title: Início
+          description: 'Data e hora com fuso. Ex.: `2027-01-15T14:00:00-03:00`. Sem
+            fuso, vale o horário de Fortaleza.'
+        ends_at:
+          type: string
+          format: date-time
+          nullable: true
+          title: Fim
+        location:
+          type: string
+          title: Local ou link
+          maxLength: 300
+        notes:
+          type: string
+          title: Observações
+        client:
+          type: integer
+          nullable: true
+          title: Cliente
+          description: Opcional. Id do cliente em `GET /api/clients/`.
+        client_company:
+          type: string
+          readOnly: true
+          nullable: true
+        remind_minutes_before:
+          type: integer
+          maximum: 43200
+          minimum: 0
+          title: Lembrar quantos minutos antes
+          description: 'Minutos de antecedência do lembrete. Padrão: 60. Um dia =
+            1440.'
+        done:
+          type: boolean
+          title: Concluído
+        external_id:
+          type: string
+          nullable: true
+          description: Identificador único gerado por quem integra. Repetir o mesmo
+            valor devolve o registro que já existe, sem duplicar.
+          maxLength: 120
+        origin:
+          allOf:
+          - $ref: '#/components/schemas/OriginEnum'
+          readOnly: true
+          title: Origem
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - client_company
+      - created_at
+      - id
+      - origin
+      - starts_at
+      - title
+      - updated_at
+    AppointmentRequest:
+      type: object
+      properties:
+        title:
+          type: string
+          minLength: 1
+          title: Título
+          maxLength: 200
+        starts_at:
+          type: string
+          format: date-time
+          title: Início
+          description: 'Data e hora com fuso. Ex.: `2027-01-15T14:00:00-03:00`. Sem
+            fuso, vale o horário de Fortaleza.'
+        ends_at:
+          type: string
+          format: date-time
+          nullable: true
+          title: Fim
+        location:
+          type: string
+          title: Local ou link
+          maxLength: 300
+        notes:
+          type: string
+          title: Observações
+        client:
+          type: integer
+          nullable: true
+          title: Cliente
+          description: Opcional. Id do cliente em `GET /api/clients/`.
+        remind_minutes_before:
+          type: integer
+          maximum: 43200
+          minimum: 0
+          title: Lembrar quantos minutos antes
+          description: 'Minutos de antecedência do lembrete. Padrão: 60. Um dia =
+            1440.'
+        done:
+          type: boolean
+          title: Concluído
+        external_id:
+          type: string
+          nullable: true
+          description: Identificador único gerado por quem integra. Repetir o mesmo
+            valor devolve o registro que já existe, sem duplicar.
+          maxLength: 120
+      required:
+      - starts_at
+      - title
+    Categories:
+      type: object
+      properties:
+        receita:
+          type: array
+          items:
+            type: string
+        despesa:
+          type: array
+          items:
+            type: string
+      required:
+      - despesa
+      - receita
+    CategoryTotal:
+      type: object
+      properties:
+        category:
+          type: string
+        total:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+      required:
+      - category
+      - total
+    Charge:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        client_company:
+          type: string
+          readOnly: true
+        client_name:
+          type: string
+          readOnly: true
+        client_phone:
+          type: string
+          readOnly: true
+        due_date:
+          type: string
+          format: date
+        amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+        status:
+          $ref: '#/components/schemas/ChargeStatusEnum'
+        paid_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+        client:
+          type: integer
+      required:
+      - amount
+      - client
+      - client_company
+      - client_name
+      - client_phone
+      - created_at
+      - due_date
+      - id
+      - paid_at
+      - updated_at
+    ChargeRequest:
+      type: object
+      properties:
+        due_date:
+          type: string
+          format: date
+        amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+        status:
+          $ref: '#/components/schemas/ChargeStatusEnum'
+        client:
+          type: integer
+      required:
+      - amount
+      - client
+      - due_date
+    ChargeStatusEnum:
+      enum:
+      - Pendente
+      - Pago
+      type: string
+      description: |-
+        * `Pendente` - Pendente
+        * `Pago` - Pago
+    Client:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        full_name:
+          type: string
+          maxLength: 160
+        company:
+          type: string
+          maxLength: 160
+        email:
+          nullable: true
+          oneOf:
+          - type: string
+            format: email
+            maxLength: 254
+          - type: string
+            maxLength: 0
+        phone:
+          type: string
+          maxLength: 30
+        service:
+          type: string
+          maxLength: 120
+        status:
+          $ref: '#/components/schemas/ClientStatusEnum'
+        monthly_value:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+        system_url:
+          oneOf:
+          - type: string
+            format: uri
+            maxLength: 200
+          - type: string
+            maxLength: 0
+        billing_day:
+          type: integer
+          maximum: 31
+          minimum: 1
+          nullable: true
+        billing_messages_enabled:
+          type: boolean
+        last_billing_message_at:
+          type: string
+          format: date
+          readOnly: true
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - company
+      - created_at
+      - full_name
+      - id
+      - last_billing_message_at
+      - phone
+      - service
+      - updated_at
+    ClientRequest:
+      type: object
+      properties:
+        full_name:
+          type: string
+          minLength: 1
+          maxLength: 160
+        company:
+          type: string
+          minLength: 1
+          maxLength: 160
+        email:
+          nullable: true
+          oneOf:
+          - type: string
+            format: email
+            maxLength: 254
+          - type: string
+            maxLength: 0
+        phone:
+          type: string
+          minLength: 1
+          maxLength: 30
+        service:
+          type: string
+          minLength: 1
+          maxLength: 120
+        status:
+          $ref: '#/components/schemas/ClientStatusEnum'
+        monthly_value:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+        system_url:
+          oneOf:
+          - type: string
+            format: uri
+            maxLength: 200
+          - type: string
+            maxLength: 0
+        billing_day:
+          type: integer
+          maximum: 31
+          minimum: 1
+          nullable: true
+        billing_messages_enabled:
+          type: boolean
+      required:
+      - company
+      - full_name
+      - phone
+      - service
+    ClientStatusEnum:
+      enum:
+      - Ativo
+      - Onboarding
+      - Pausado
+      type: string
+      description: |-
+        * `Ativo` - Ativo
+        * `Onboarding` - Onboarding
+        * `Pausado` - Pausado
+    Entry:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        kind:
+          allOf:
+          - $ref: '#/components/schemas/KindEnum'
+          title: Tipo
+          description: |-
+            `receita` para dinheiro que entra, `despesa` para dinheiro que sai.
+
+            * `receita` - Receita
+            * `despesa` - Despesa
+        description:
+          type: string
+          title: Descrição
+          maxLength: 200
+        amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+          title: Valor
+          description: 'Valor em reais, sempre positivo. Ex.: "149.90".'
+        category:
+          type: string
+          title: Categoria
+          description: Texto livre. Consulte `GET /api/categories/` e prefira uma
+            categoria já usada.
+          maxLength: 60
+        due_date:
+          type: string
+          format: date
+          title: Vencimento
+          description: Vencimento, ou a data em que aconteceu se já foi pago (AAAA-MM-DD).
+        status:
+          allOf:
+          - $ref: '#/components/schemas/EntryStatusEnum'
+          title: Situação
+          description: |-
+            `pendente` = conta em aberto; `pago` = já foi pago ou recebido. Padrão: `pendente`.
+
+            * `pendente` - Pendente
+            * `pago` - Pago
+        paid_on:
+          type: string
+          format: date
+          nullable: true
+          title: Pago em
+          description: Data do pagamento. Se vier vazia com status `pago`, usa o vencimento
+            se ele já passou, senão hoje.
+        recurrence:
+          allOf:
+          - $ref: '#/components/schemas/RecurrenceEnum'
+          title: Repetição
+          description: |-
+            Ao marcar como paga uma conta que repete, a próxima é criada sozinha.
+
+            * `nenhuma` - Não repete
+            * `semanal` - Toda semana
+            * `mensal` - Todo mês
+            * `anual` - Todo ano
+        remind_days_before:
+          type: integer
+          maximum: 60
+          minimum: 0
+          title: Lembrar quantos dias antes
+          description: 'Quantos dias antes do vencimento o lembrete aparece. Padrão:
+            3.'
+        notes:
+          type: string
+          title: Observações
+        external_id:
+          type: string
+          nullable: true
+          description: Identificador único gerado por quem integra. Repetir o mesmo
+            valor devolve o registro que já existe, sem duplicar.
+          maxLength: 120
+        origin:
+          allOf:
+          - $ref: '#/components/schemas/OriginEnum'
+          readOnly: true
+          title: Origem
+        overdue:
+          type: boolean
+          readOnly: true
+          description: Verdadeiro se está pendente e já venceu.
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - amount
+      - created_at
+      - description
+      - due_date
+      - id
+      - kind
+      - origin
+      - overdue
+      - updated_at
+    EntryRequest:
+      type: object
+      properties:
+        kind:
+          allOf:
+          - $ref: '#/components/schemas/KindEnum'
+          title: Tipo
+          description: |-
+            `receita` para dinheiro que entra, `despesa` para dinheiro que sai.
+
+            * `receita` - Receita
+            * `despesa` - Despesa
+        description:
+          type: string
+          minLength: 1
+          title: Descrição
+          maxLength: 200
+        amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+          title: Valor
+          description: 'Valor em reais, sempre positivo. Ex.: "149.90".'
+        category:
+          type: string
+          title: Categoria
+          description: Texto livre. Consulte `GET /api/categories/` e prefira uma
+            categoria já usada.
+          maxLength: 60
+        due_date:
+          type: string
+          format: date
+          title: Vencimento
+          description: Vencimento, ou a data em que aconteceu se já foi pago (AAAA-MM-DD).
+        status:
+          allOf:
+          - $ref: '#/components/schemas/EntryStatusEnum'
+          title: Situação
+          description: |-
+            `pendente` = conta em aberto; `pago` = já foi pago ou recebido. Padrão: `pendente`.
+
+            * `pendente` - Pendente
+            * `pago` - Pago
+        paid_on:
+          type: string
+          format: date
+          nullable: true
+          title: Pago em
+          description: Data do pagamento. Se vier vazia com status `pago`, usa o vencimento
+            se ele já passou, senão hoje.
+        recurrence:
+          allOf:
+          - $ref: '#/components/schemas/RecurrenceEnum'
+          title: Repetição
+          description: |-
+            Ao marcar como paga uma conta que repete, a próxima é criada sozinha.
+
+            * `nenhuma` - Não repete
+            * `semanal` - Toda semana
+            * `mensal` - Todo mês
+            * `anual` - Todo ano
+        remind_days_before:
+          type: integer
+          maximum: 60
+          minimum: 0
+          title: Lembrar quantos dias antes
+          description: 'Quantos dias antes do vencimento o lembrete aparece. Padrão:
+            3.'
+        notes:
+          type: string
+          title: Observações
+        external_id:
+          type: string
+          nullable: true
+          description: Identificador único gerado por quem integra. Repetir o mesmo
+            valor devolve o registro que já existe, sem duplicar.
+          maxLength: 120
+      required:
+      - amount
+      - description
+      - due_date
+      - kind
+    EntryStatusEnum:
+      enum:
+      - pendente
+      - pago
+      type: string
+      description: |-
+        * `pendente` - Pendente
+        * `pago` - Pago
+    History:
+      type: object
+      properties:
+        month:
+          type: string
+        income:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+        expense:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+      required:
+      - expense
+      - income
+      - month
+    KindEnum:
+      enum:
+      - receita
+      - despesa
+      type: string
+      description: |-
+        * `receita` - Receita
+        * `despesa` - Despesa
+    Message:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        phone:
+          type: string
+          description: Telefone com DDD. Opcional se `client` for enviado.
+          maxLength: 30
+        client:
+          type: integer
+          nullable: true
+          title: Cliente
+          description: Id do cliente. Sem `phone`, usa o telefone do cadastro.
+        client_company:
+          type: string
+          readOnly: true
+          nullable: true
+        text:
+          type: string
+          title: Texto
+          description: Texto da mensagem, até 4096 caracteres.
+          maxLength: 4096
+        status:
+          allOf:
+          - $ref: '#/components/schemas/MessageStatusEnum'
+          readOnly: true
+          title: Situação
+        error:
+          type: string
+          readOnly: true
+          title: Erro
+        external_id:
+          type: string
+          nullable: true
+          description: Identificador único gerado por quem integra. Repetir o mesmo
+            valor devolve o registro que já existe, sem duplicar.
+          maxLength: 120
+        origin:
+          allOf:
+          - $ref: '#/components/schemas/OriginEnum'
+          readOnly: true
+          title: Origem
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - client_company
+      - created_at
+      - error
+      - id
+      - origin
+      - status
+      - text
+    MessageRequest:
+      type: object
+      properties:
+        phone:
+          type: string
+          minLength: 1
+          description: Telefone com DDD. Opcional se `client` for enviado.
+          maxLength: 30
+        client:
+          type: integer
+          nullable: true
+          title: Cliente
+          description: Id do cliente. Sem `phone`, usa o telefone do cadastro.
+        text:
+          type: string
+          minLength: 1
+          title: Texto
+          description: Texto da mensagem, até 4096 caracteres.
+          maxLength: 4096
+        external_id:
+          type: string
+          nullable: true
+          description: Identificador único gerado por quem integra. Repetir o mesmo
+            valor devolve o registro que já existe, sem duplicar.
+          maxLength: 120
+      required:
+      - text
+    MessageStatusEnum:
+      enum:
+      - enviando
+      - enviada
+      - falhou
+      - sem_confirmacao
+      type: string
+      description: |-
+        * `enviando` - Enviando
+        * `enviada` - Enviada
+        * `falhou` - Falhou
+        * `sem_confirmacao` - Sem confirmação
+    MonthRequest:
+      type: object
+      properties:
+        month:
+          type: string
+          minLength: 1
+          description: 'Mês no formato AAAA-MM. Padrão: mês atual.'
+          pattern: ^\d{4}-(0[1-9]|1[0-2])$
+    OriginEnum:
+      enum:
+      - painel
+      - api
+      type: string
+      description: |-
+        * `painel` - Painel
+        * `api` - API
+    PatchedAppointmentRequest:
+      type: object
+      properties:
+        title:
+          type: string
+          minLength: 1
+          title: Título
+          maxLength: 200
+        starts_at:
+          type: string
+          format: date-time
+          title: Início
+          description: 'Data e hora com fuso. Ex.: `2027-01-15T14:00:00-03:00`. Sem
+            fuso, vale o horário de Fortaleza.'
+        ends_at:
+          type: string
+          format: date-time
+          nullable: true
+          title: Fim
+        location:
+          type: string
+          title: Local ou link
+          maxLength: 300
+        notes:
+          type: string
+          title: Observações
+        client:
+          type: integer
+          nullable: true
+          title: Cliente
+          description: Opcional. Id do cliente em `GET /api/clients/`.
+        remind_minutes_before:
+          type: integer
+          maximum: 43200
+          minimum: 0
+          title: Lembrar quantos minutos antes
+          description: 'Minutos de antecedência do lembrete. Padrão: 60. Um dia =
+            1440.'
+        done:
+          type: boolean
+          title: Concluído
+        external_id:
+          type: string
+          nullable: true
+          description: Identificador único gerado por quem integra. Repetir o mesmo
+            valor devolve o registro que já existe, sem duplicar.
+          maxLength: 120
+    PatchedChargeRequest:
+      type: object
+      properties:
+        due_date:
+          type: string
+          format: date
+        amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+        status:
+          $ref: '#/components/schemas/ChargeStatusEnum'
+        client:
+          type: integer
+    PatchedClientRequest:
+      type: object
+      properties:
+        full_name:
+          type: string
+          minLength: 1
+          maxLength: 160
+        company:
+          type: string
+          minLength: 1
+          maxLength: 160
+        email:
+          nullable: true
+          oneOf:
+          - type: string
+            format: email
+            maxLength: 254
+          - type: string
+            maxLength: 0
+        phone:
+          type: string
+          minLength: 1
+          maxLength: 30
+        service:
+          type: string
+          minLength: 1
+          maxLength: 120
+        status:
+          $ref: '#/components/schemas/ClientStatusEnum'
+        monthly_value:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+        system_url:
+          oneOf:
+          - type: string
+            format: uri
+            maxLength: 200
+          - type: string
+            maxLength: 0
+        billing_day:
+          type: integer
+          maximum: 31
+          minimum: 1
+          nullable: true
+        billing_messages_enabled:
+          type: boolean
+    PatchedEntryRequest:
+      type: object
+      properties:
+        kind:
+          allOf:
+          - $ref: '#/components/schemas/KindEnum'
+          title: Tipo
+          description: |-
+            `receita` para dinheiro que entra, `despesa` para dinheiro que sai.
+
+            * `receita` - Receita
+            * `despesa` - Despesa
+        description:
+          type: string
+          minLength: 1
+          title: Descrição
+          maxLength: 200
+        amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+          title: Valor
+          description: 'Valor em reais, sempre positivo. Ex.: "149.90".'
+        category:
+          type: string
+          title: Categoria
+          description: Texto livre. Consulte `GET /api/categories/` e prefira uma
+            categoria já usada.
+          maxLength: 60
+        due_date:
+          type: string
+          format: date
+          title: Vencimento
+          description: Vencimento, ou a data em que aconteceu se já foi pago (AAAA-MM-DD).
+        status:
+          allOf:
+          - $ref: '#/components/schemas/EntryStatusEnum'
+          title: Situação
+          description: |-
+            `pendente` = conta em aberto; `pago` = já foi pago ou recebido. Padrão: `pendente`.
+
+            * `pendente` - Pendente
+            * `pago` - Pago
+        paid_on:
+          type: string
+          format: date
+          nullable: true
+          title: Pago em
+          description: Data do pagamento. Se vier vazia com status `pago`, usa o vencimento
+            se ele já passou, senão hoje.
+        recurrence:
+          allOf:
+          - $ref: '#/components/schemas/RecurrenceEnum'
+          title: Repetição
+          description: |-
+            Ao marcar como paga uma conta que repete, a próxima é criada sozinha.
+
+            * `nenhuma` - Não repete
+            * `semanal` - Toda semana
+            * `mensal` - Todo mês
+            * `anual` - Todo ano
+        remind_days_before:
+          type: integer
+          maximum: 60
+          minimum: 0
+          title: Lembrar quantos dias antes
+          description: 'Quantos dias antes do vencimento o lembrete aparece. Padrão:
+            3.'
+        notes:
+          type: string
+          title: Observações
+        external_id:
+          type: string
+          nullable: true
+          description: Identificador único gerado por quem integra. Repetir o mesmo
+            valor devolve o registro que já existe, sem duplicar.
+          maxLength: 120
+    PayRequest:
+      type: object
+      properties:
+        paid_on:
+          type: string
+          format: date
+          description: 'Data do pagamento. Padrão: hoje.'
+    RecurrenceEnum:
+      enum:
+      - nenhuma
+      - semanal
+      - mensal
+      - anual
+      type: string
+      description: |-
+        * `nenhuma` - Não repete
+        * `semanal` - Toda semana
+        * `mensal` - Todo mês
+        * `anual` - Todo ano
+    Reminder:
+      type: object
+      properties:
+        type:
+          $ref: '#/components/schemas/TypeEnum'
+        id:
+          type: integer
+        title:
+          type: string
+        date:
+          type: string
+          format: date
+        time:
+          type: string
+          format: time
+          nullable: true
+        amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+          nullable: true
+        days_left:
+          type: integer
+          description: Dias até a data. Negativo = atrasado.
+        overdue:
+          type: boolean
+        detail:
+          type: string
+      required:
+      - amount
+      - date
+      - days_left
+      - detail
+      - id
+      - overdue
+      - time
+      - title
+      - type
+    Summary:
+      type: object
+      properties:
+        month:
+          type: string
+        received:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          description: Receitas e mensalidades recebidas no mês.
+        to_receive:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+        paid:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+        to_pay:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+        balance:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          description: Recebido menos pago.
+        expected_balance:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          description: Saldo do mês se tudo que está pendente se confirmar.
+        active_clients:
+          type: integer
+        monthly_contracts:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+        expenses_by_category:
+          type: array
+          items:
+            $ref: '#/components/schemas/CategoryTotal'
+        history:
+          type: array
+          items:
+            $ref: '#/components/schemas/History'
+      required:
+      - active_clients
+      - balance
+      - expected_balance
+      - expenses_by_category
+      - history
+      - month
+      - monthly_contracts
+      - paid
+      - received
+      - to_pay
+      - to_receive
+    TypeEnum:
+      enum:
+      - conta_a_pagar
+      - conta_a_receber
+      - cobranca
+      - compromisso
+      type: string
+      description: |-
+        * `conta_a_pagar` - conta_a_pagar
+        * `conta_a_receber` - conta_a_receber
+        * `cobranca` - cobranca
+        * `compromisso` - compromisso
+  securitySchemes:
+    TokenDeAPI:
+      type: http
+      scheme: bearer
+      description: 'Token criado no painel em Configurações. Envie no cabeçalho `Authorization:
+        Bearer kbz_...`.'
+servers:
+- url: https://extreme-api-production-b938.up.railway.app
+  description: Produção

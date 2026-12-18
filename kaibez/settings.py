@@ -8,7 +8,7 @@ SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "dev-only-change-in-production"
 DEBUG = os.environ.get("DJANGO_DEBUG", "False").lower() == "true"
 ALLOWED_HOSTS = [host.strip() for host in os.environ.get("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1,.up.railway.app,healthcheck.railway.app").split(",") if host.strip()]
 
-INSTALLED_APPS = ["django.contrib.admin", "django.contrib.auth", "django.contrib.contenttypes", "django.contrib.sessions", "django.contrib.messages", "django.contrib.staticfiles", "corsheaders", "rest_framework", "rest_framework.authtoken", "clients"]
+INSTALLED_APPS = ["django.contrib.admin", "django.contrib.auth", "django.contrib.contenttypes", "django.contrib.sessions", "django.contrib.messages", "django.contrib.staticfiles", "corsheaders", "rest_framework", "rest_framework.authtoken", "drf_spectacular", "clients", "finance"]
 MIDDLEWARE = ["django.middleware.security.SecurityMiddleware", "whitenoise.middleware.WhiteNoiseMiddleware", "corsheaders.middleware.CorsMiddleware", "django.contrib.sessions.middleware.SessionMiddleware", "django.middleware.common.CommonMiddleware", "django.middleware.csrf.CsrfViewMiddleware", "django.contrib.auth.middleware.AuthenticationMiddleware", "django.contrib.messages.middleware.MessageMiddleware", "django.middleware.clickjacking.XFrameOptionsMiddleware"]
 ROOT_URLCONF = "kaibez.urls"
 TEMPLATES = [{"BACKEND": "django.template.backends.django.DjangoTemplates", "DIRS": [], "APP_DIRS": True, "OPTIONS": {"context_processors": ["django.template.context_processors.request", "django.contrib.auth.context_processors.auth", "django.contrib.messages.context_processors.messages"]}}]
@@ -41,4 +41,42 @@ SECURE_HSTS_SECONDS = 3600 if not DEBUG else 0
 SESSION_COOKIE_SECURE = not DEBUG
 CSRF_COOKIE_SECURE = not DEBUG
 
-REST_FRAMEWORK = {"DEFAULT_AUTHENTICATION_CLASSES": ["rest_framework.authentication.TokenAuthentication"], "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"]}
+REST_FRAMEWORK = {
+    "DEFAULT_AUTHENTICATION_CLASSES": ["finance.auth.ApiKeyAuthentication", "rest_framework.authentication.TokenAuthentication"],
+    "DEFAULT_PERMISSION_CLASSES": ["finance.auth.PanelOrSafeApiKey"],
+    "DEFAULT_THROTTLE_RATES": {"messages": "20/min"},
+    "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+}
+
+API_URL = os.environ.get("API_URL", "https://extreme-api-production-b938.up.railway.app")
+SPECTACULAR_SETTINGS = {
+    "TITLE": "API da Kaibez",
+    "VERSION": "1.0.0",
+    "DESCRIPTION": (
+        "Financeiro, agenda, clientes, cobranças e WhatsApp do José Kaio.\n\n"
+        "**Como usar**\n"
+        "- Envie o token em todas as chamadas: `Authorization: Bearer kbz_...`.\n"
+        "- Datas em AAAA-MM-DD, valores em reais com ponto decimal (`149.90`), fuso de Fortaleza (UTC-3).\n"
+        "- Ao cadastrar lançamentos e compromissos, envie um `external_id` único. Se a chamada for repetida, nada é duplicado.\n"
+        "- O token consulta, cadastra e edita. Exclusões são feitas só no painel.\n\n"
+        "**Onde cadastrar cada coisa**\n"
+        "- Gasto já feito: `POST /api/entries/` com `kind=despesa` e `status=pago`.\n"
+        "- Conta a pagar: `POST /api/entries/` com `kind=despesa` e `status=pendente`.\n"
+        "- Dinheiro que entrou: `POST /api/entries/` com `kind=receita` e `status=pago`.\n"
+        "- Mensalidade de cliente: `/api/charges/`. Ela já conta como receita, não repita em `/api/entries/`.\n"
+        "- Reunião ou compromisso: `POST /api/appointments/`.\n"
+        "- Mensagem de WhatsApp: `POST /api/messages/`. Para saber o que lembrar, consulte `GET /api/reminders/`."
+    ),
+    "SERVERS": [{"url": API_URL, "description": "Produção"}],
+    "SERVE_INCLUDE_SCHEMA": False,
+    "SERVE_PERMISSIONS": ["rest_framework.permissions.AllowAny"],
+    "AUTHENTICATION_WHITELIST": ["finance.auth.ApiKeyAuthentication"],
+    "COMPONENT_SPLIT_REQUEST": True,
+    "PREPROCESSING_HOOKS": ["finance.schema.only_integration_endpoints"],
+    "ENUM_NAME_OVERRIDES": {
+        "ClientStatusEnum": "clients.models.Client.Status",
+        "ChargeStatusEnum": "clients.models.Charge.Status",
+        "MessageStatusEnum": "finance.models.Message.Status",
+        "EntryStatusEnum": "finance.models.Entry.Status",
+    },
+}
